@@ -24,7 +24,7 @@ def configured(monkeypatch, tmp_path):
 
     monkeypatch.setattr(server, "create_client", forbidden)
     monkeypatch.setattr(auth, "_refresh_credentials", forbidden)
-    monkeypatch.setattr(auth, "_run_installed_app_flow", forbidden)
+    monkeypatch.setattr(server, "start_login", forbidden)
     monkeypatch.setattr(google.auth, "default", forbidden)
     return tmp_path / "token.json"
 
