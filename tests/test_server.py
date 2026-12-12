@@ -44,6 +44,8 @@ def test_stdio_protocol_and_tool_validation():
                 assert set(tools) == {
                     "health_check",
                     "connection_status",
+                    "start_google_login",
+                    "google_login_status",
                     "list_projects",
                     "list_datasets",
                     "get_dataset",

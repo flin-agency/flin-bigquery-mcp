@@ -60,7 +60,7 @@ def test_get_credentials_loads_valid_credentials_from_token_file(
         lambda info, scopes: credentials,
     )
 
-    result = auth.get_credentials(settings=_settings(token_path), interactive=False)
+    result = auth.get_credentials(settings=_settings(token_path))
 
     assert result is credentials
 
@@ -86,7 +86,6 @@ def test_get_credentials_loads_named_account_credentials_from_token_dir(
     result = auth.get_credentials(
         settings=_settings(default_token_path),
         account="work",
-        interactive=False,
     )
 
     assert result is credentials
@@ -113,7 +112,7 @@ def test_get_credentials_refreshes_expired_credentials(
     )
     monkeypatch.setattr(auth, "_refresh_credentials", lambda creds: creds.refresh(None))
 
-    result = auth.get_credentials(settings=_settings(token_path), interactive=False)
+    result = auth.get_credentials(settings=_settings(token_path))
 
     assert result is credentials
     assert credentials.refresh_calls == 1
@@ -126,7 +125,7 @@ def test_get_credentials_requires_interactive_auth_when_token_file_is_missing(
     token_path = tmp_path / "missing-token.json"
 
     with pytest.raises(auth.AuthenticationRequiredError):
-        auth.get_credentials(settings=_settings(token_path), interactive=False)
+        auth.get_credentials(settings=_settings(token_path))
 
 
 def test_get_credentials_raises_clean_error_for_corrupted_token_file(
@@ -137,27 +136,7 @@ def test_get_credentials_raises_clean_error_for_corrupted_token_file(
     token_path.chmod(0o600)
 
     with pytest.raises(auth.AuthenticationError):
-        auth.get_credentials(settings=_settings(token_path), interactive=False)
-
-
-def test_get_credentials_runs_installed_app_flow_when_interactive(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    token_path = tmp_path / "missing-token.json"
-    credentials = FakeCredentials(valid=True, payload={"token": "interactive"})
-
-    monkeypatch.setattr(
-        auth,
-        "_run_installed_app_flow",
-        lambda settings: credentials,
-    )
-
-    result = auth.get_credentials(settings=_settings(token_path), interactive=True)
-
-    assert result is credentials
-    assert json.loads(token_path.read_text(encoding="utf-8")) == {
-        "token": "interactive"
-    }
+        auth.get_credentials(settings=_settings(token_path))
 
 
 def test_save_credentials_writes_private_file_and_directory_permissions(
@@ -261,39 +240,6 @@ def test_save_credentials_rejects_symlink_token_paths(tmp_path: Path) -> None:
         auth.save_credentials(credentials, token_path)
 
     assert json.loads(token_target.read_text(encoding="utf-8")) == {"token": "original"}
-
-
-def test_run_installed_app_flow_suppresses_stdout_authorization_prompt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import google_auth_oauthlib.flow as oauth_flow
-
-    captured: dict[str, object] = {}
-
-    class FakeFlow:
-        def run_local_server(self, **kwargs: object) -> str:
-            captured["kwargs"] = kwargs
-            return "credentials"
-
-    class FakeInstalledAppFlow:
-        @staticmethod
-        def from_client_config(
-            client_config: dict[str, object], scopes: tuple[str, ...], **kwargs
-        ) -> FakeFlow:
-            captured["flow_options"] = kwargs
-            captured["client_config"] = client_config
-            captured["scopes"] = scopes
-            return FakeFlow()
-
-    monkeypatch.setattr(oauth_flow, "InstalledAppFlow", FakeInstalledAppFlow)
-
-    result = auth._run_installed_app_flow(_settings(tmp_path / "token.json"))
-
-    assert result == "credentials"
-    assert captured["flow_options"] == {"autogenerate_code_verifier": True}
-    assert captured["scopes"] == auth.BIGQUERY_SCOPES
-    assert captured["kwargs"]["prompt"] == "consent select_account"
-    assert captured["kwargs"]["authorization_prompt_message"] == ""
 
 
 def test_describe_auth_state_omits_token_path_when_oauth_is_required(
@@ -456,7 +402,6 @@ def test_unsafe_tokens_are_rejected_before_credentials_or_oauth(
         pytest.fail("Unsafe token must never reach credentials or OAuth")
 
     monkeypatch.setattr(auth, "_build_credentials_from_info", unexpected)
-    monkeypatch.setattr(auth, "_run_installed_app_flow", unexpected)
     with pytest.raises(auth.AuthenticationError):
         auth.get_credentials(settings=_settings(token))
     if unsafe != "swapped":
@@ -485,25 +430,3 @@ def test_health_check_does_not_create_token_directory(tmp_path):
         == "oauth_required"
     )
     assert not token.parent.exists()
-
-
-def test_real_oauth_flow_includes_pkce_challenge(tmp_path, monkeypatch):
-    from urllib.parse import parse_qs, urlparse
-
-    from google_auth_oauthlib.flow import InstalledAppFlow
-
-    def inspect_authorization(self, **kwargs):
-        self.redirect_uri = "http://127.0.0.1:12345/"
-        url, state = self.authorization_url()
-        params = parse_qs(urlparse(url).query)
-        assert state
-        assert params["code_challenge_method"] == ["S256"]
-        assert len(params["code_challenge"][0]) == 43
-        assert self.code_verifier
-        return "credentials"
-
-    monkeypatch.setattr(InstalledAppFlow, "run_local_server", inspect_authorization)
-    assert (
-        auth._run_installed_app_flow(_settings(tmp_path / "token.json"))
-        == "credentials"
-    )

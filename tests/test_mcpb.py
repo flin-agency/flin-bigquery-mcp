@@ -44,7 +44,7 @@ def test_bundle_contains_only_runtime_files_and_portable_configuration(tmp_path)
     assert manifest["tools_generated"] is True
     assert "${__dirname}/server.py" in config["args"]
     assert config["env"]["GOOGLE_BIGQUERY_AUTH_MODE"] == "oauth"
-    assert len(manifest["tools"]) == 11
+    assert len(manifest["tools"]) == 13
     assert json.loads((tmp_path / "manifest.json").read_text())[
         "version"
     ] == builder.release_version(ROOT)

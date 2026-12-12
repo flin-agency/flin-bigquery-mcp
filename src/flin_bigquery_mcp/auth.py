@@ -5,11 +5,15 @@ import os
 import stat
 import tempfile
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 from .config import Settings, load_settings, resolve_token_path
 
 BIGQUERY_SCOPES = ("https://www.googleapis.com/auth/bigquery",)
+
+
+_TOKEN_LOCK = RLock()
 
 
 class AuthenticationError(RuntimeError):
@@ -92,40 +96,6 @@ def _refresh_credentials(credentials: Any) -> None:
     credentials.refresh(Request())
 
 
-def _run_installed_app_flow(settings: Settings) -> Any:
-    try:
-        from google_auth_oauthlib.flow import InstalledAppFlow
-    except ImportError as exc:
-        raise AuthenticationError(
-            "google-auth-oauthlib is not installed. Install project dependencies first."
-        ) from exc
-
-    client_config = {
-        "installed": {
-            "client_id": settings.client_id,
-            "client_secret": settings.client_secret,
-            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-            "token_uri": "https://oauth2.googleapis.com/token",
-            "redirect_uris": ["http://localhost"],
-        }
-    }
-    flow = InstalledAppFlow.from_client_config(
-        client_config, BIGQUERY_SCOPES, autogenerate_code_verifier=True
-    )
-    return flow.run_local_server(
-        host="127.0.0.1",
-        port=settings.oauth_port,
-        timeout_seconds=180,
-        open_browser=True,
-        access_type="offline",
-        prompt="consent select_account",
-        authorization_prompt_message="",
-        success_message=(
-            "BigQuery authorization complete. You can close this tab and return to Claude Desktop."
-        ),
-    )
-
-
 def _ensure_private_token_dir(token_path: Path, *, create: bool = True) -> None:
     token_dir = token_path.parent
     if token_dir.is_symlink():
@@ -191,7 +161,6 @@ def get_credentials(
     *,
     settings: Settings | None = None,
     account: str | None = None,
-    interactive: bool = True,
 ) -> Any:
     resolved_settings = settings or load_settings()
     if resolved_settings.auth_mode == "adc":
@@ -208,43 +177,30 @@ def get_credentials(
             ) from exc
     token_path = resolve_token_path(settings=resolved_settings, account=account)
 
-    try:
+    with _TOKEN_LOCK:
         info = _load_token_info(token_path)
-    except AuthenticationRequiredError:
-        if not interactive:
-            raise
-        credentials = _run_installed_app_flow(resolved_settings)
-        save_credentials(credentials, token_path)
-        return credentials
 
-    credentials = _build_credentials_from_info(info, BIGQUERY_SCOPES)
+        credentials = _build_credentials_from_info(info, BIGQUERY_SCOPES)
 
-    if getattr(credentials, "valid", False):
-        return credentials
+        if getattr(credentials, "valid", False):
+            return credentials
 
-    if getattr(credentials, "expired", False) and getattr(
-        credentials, "refresh_token", None
-    ):
-        try:
-            _refresh_credentials(credentials)
-        except Exception as exc:
-            if not interactive:
+        if getattr(credentials, "expired", False) and getattr(
+            credentials, "refresh_token", None
+        ):
+            try:
+                _refresh_credentials(credentials)
+            except Exception as exc:
                 raise AuthenticationRequiredError(
-                    "Stored credentials could not be refreshed and interactive OAuth is required."
+                    "Stored credentials could not be refreshed. Use start_google_login."
                 ) from exc
-            credentials = _run_installed_app_flow(resolved_settings)
 
-        save_credentials(credentials, token_path)
-        return credentials
+            save_credentials(credentials, token_path)
+            return credentials
 
-    if not interactive:
         raise AuthenticationRequiredError(
-            "Interactive OAuth is required to obtain BigQuery credentials."
+            "BigQuery requires Google sign-in. Use start_google_login."
         )
-
-    credentials = _run_installed_app_flow(resolved_settings)
-    save_credentials(credentials, token_path)
-    return credentials
 
 
 def describe_auth_state(

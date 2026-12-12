@@ -7,7 +7,8 @@ MCP server for exploring Google BigQuery and running bounded, read-only GoogleSQ
 1. [Download flin-bigquery-mcp.mcpb](https://github.com/flin-agency/flin-bigquery-mcp/releases/latest/download/flin-bigquery-mcp.mcpb) and open it with a current Claude Desktop that supports `uv` extensions. Alternatively select the file in Claude Desktop's local extension installation dialog. [Versioned downloads and checksums](https://github.com/flin-agency/flin-bigquery-mcp/releases/latest) remain available. Intel Macs are also supported; source installation for other MCP clients is below.
 2. Enter the **Google Desktop OAuth client ID and secret** supplied by your administrator/password manager. Set the intended **billing project** and dataset location (for example `EU`) when provided. Keep **maximum bytes billed** at its default `1073741824` (1 GiB per query), unless your administrator deliberately specifies another limit. Never enter your Google account password in the extension settings.
 3. Ask Claude: **“Call connection_status for flin BigQuery.”** This checks local setup only, without opening a browser or incurring query costs. `configuration_status: configured` means the local configuration is valid, not that Google permissions have been verified.
-4. Ask: **“Call list_projects with page_size 1.”** Complete Google sign-in in the browser if prompted. This metadata request does not create a query job.
+4. For OAuth sign-in, ask Claude to call **`start_google_login`**. Copy the returned `authorization_url` into the browser profile you want to use **on this computer**. Choose the intended Google account. Keep Claude running, then check `google_login_status` with the returned `login_id`.
+5. Once the status is `authorized`, call **`list_projects`** with `page_size: 1`. This metadata request does not create a query job.
 5. Ask: **“Call list_datasets with project_id set to my intended data project and page_size 1.”** A successful response, including an empty list, verifies that metadata request for that identity/project. It does not prove access to every dataset or permission to create query jobs. The administrator grants **BigQuery Data Viewer** on the intended datasets and **BigQuery Job User** on the billing/job project; these may be different projects.
 
 **SELECT can incur costs even though it does not change source data.** `run_query` creates a potentially billable BigQuery job. The default hard ceiling is **1 GiB scanned/billed bytes per query**, not a monetary budget, total-session limit or complete cap on remote-function/external charges. A tool argument can lower this ceiling but cannot raise it. No live query is needed for the connection test above.
@@ -60,6 +61,8 @@ The published package can be used with `"command": "uvx", "args": ["flin-bigquer
 
 | Tool | Purpose |
 | --- | --- |
+| `start_google_login` | Return a short-lived Google account-selection URL; does not open a browser |
+| `google_login_status` | Check the login ID without displaying the URL or any credentials |
 | `connection_status` | Common local status and actual server version; no network, browser, refresh or query job |
 | `health_check` | Local settings and saved-token status; does not verify Google access |
 | `list_projects` | One page of accessible projects |
@@ -132,7 +135,7 @@ Default OAuth token paths:
 - Linux: `~/.config/flin-bigquery-mcp/token.json`
 - Windows: `%APPDATA%\flin-bigquery-mcp\token.json`
 
-Use `account: "work"` to keep another account in `work.json`. Account names allow letters, digits, `_`, `-`, `.` and cannot alias the default token file. Tokens are written atomically, with private file permissions on POSIX. Reads reject symlinks, hard links, non-regular files, oversized or malformed token data, and (on POSIX) files owned by another user or accessible to group/others. OAuth explicitly enables PKCE. Use a private directory owned by your user. Named accounts refer to separate sign-ins, not Google account IDs.
+Use `account: "work"` to keep another account in `work.json`. Account names allow letters, digits, `_`, `-`, `.` and cannot alias the default token file. Tokens are written atomically, with private file permissions on POSIX. Reads reject symlinks, hard links, non-regular files, oversized or malformed token data, and (on POSIX) files owned by another user or accessible to group/others. OAuth explicitly enables PKCE. Use a private directory owned by your user. Named accounts refer to separate sign-ins, not Google account IDs. To change accounts, call `start_google_login` with the same label, or use a new label for a separate token. Existing working tokens do not require a new login. Do not share the link or open it on another device: its callback is local.
 
 For service accounts, workload identity, or existing `gcloud auth application-default login` credentials:
 
