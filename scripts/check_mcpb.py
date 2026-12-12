@@ -17,6 +17,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 EXPECTED_TOOLS = {
+    "start_google_login",
+    "google_login_status",
     "connection_status",
     "health_check",
     "list_projects",
@@ -43,11 +45,16 @@ async def verify_server(
             assert {tool.name for tool in response.tools} == EXPECTED_TOOLS
             for tool in response.tools:
                 assert tool.annotations and tool.annotations.title
-                assert tool.annotations.readOnlyHint is (tool.name != "run_query")
-                assert tool.annotations.idempotentHint is (tool.name != "run_query")
+                assert tool.annotations.readOnlyHint is (
+                    tool.name not in {"run_query", "start_google_login"}
+                )
+                assert tool.annotations.idempotentHint is (
+                    tool.name not in {"run_query", "start_google_login"}
+                )
                 assert tool.annotations.destructiveHint is False
                 assert tool.annotations.openWorldHint is (
-                    tool.name not in {"health_check", "connection_status"}
+                    tool.name
+                    not in {"health_check", "connection_status", "google_login_status"}
                 )
             status = await client.call_tool("connection_status", {})
             assert not status.isError
@@ -57,7 +64,7 @@ async def verify_server(
                 "configuration_status": "configured",
                 "auth_status": "unauthenticated",
                 "live_access": "not_checked",
-                "next_step": "Call list_projects and complete Google sign-in.",
+                "next_step": "Call start_google_login and open the link on this computer.",
             }
             health = await client.call_tool("health_check", {})
             assert not health.isError

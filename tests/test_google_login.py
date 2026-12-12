@@ -166,6 +166,12 @@ def test_login_link_and_cancel_through_stdio(tmp_path):
                 started = await client.call_tool("start_google_login", {})
                 assert not started.isError
                 result = started.structuredContent
+                for _ in range(20):
+                    if result["status"] != "starting":
+                        break
+                    await asyncio.sleep(0.05)
+                    started = await client.call_tool("start_google_login", {})
+                    result = started.structuredContent
                 assert result["status"] == "pending"
                 assert "stdio-test-secret" not in result["authorization_url"]
                 args = _params(result)
