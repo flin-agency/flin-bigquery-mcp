@@ -51,7 +51,7 @@ The launcher needs internet access to check PyPI at startup. If the registry is 
 }
 ```
 
-Replace the path and values, then restart the client. `health_check` checks configuration locally. `list_projects` or the first data call opens Google sign-in when needed. Tokens are saved locally and refreshed automatically. OAuth waits for up to three minutes; retry the tool if sign-in expires.
+Replace the path and values, restart the client, and run `connection_status`. If OAuth sign-in is needed, run `start_google_login` and open the returned `authorization_url` yourself on the same computer within three minutes. Choose the intended Google account, then run `google_login_status` with the returned `login_id`. Once the status is `authorized`, run `list_projects` or `list_datasets` on a project you can access to verify metadata access without creating a query job. If the link expires, request a new one. Working saved tokens and Application Default Credentials (ADC) do not need a new sign-in.
 
 This is a local **stdio** server, usable with clients such as Claude Desktop and Codex that support local MCP processes. No HTTP endpoint or cloud deployment is provisioned.
 

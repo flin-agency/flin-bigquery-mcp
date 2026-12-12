@@ -4,7 +4,7 @@ Run `uv sync --locked --extra dev`, then `uv run pytest`. Tests never require Go
 
 Optional live validation after configuring a dedicated test identity:
 
-1. Run `connection_status` (local only), then `list_projects` and sign in. Use `list_datasets` on the intended project for a metadata-only live test without a query job.
+1. Run `connection_status` (local only). If OAuth sign-in is needed, run `start_google_login`, open the returned `authorization_url` on the same computer within three minutes, and select the dedicated test account. Run `google_login_status` with its `login_id` and wait for `authorized`. Working saved tokens and ADC do not need a new sign-in. Use `list_projects` or `list_datasets` on an authorized project for a metadata-only live test without a query job.
 2. List a known project's datasets and inspect one dataset/table.
 3. Preview one physical table with `page_size: 1`; continue using its token.
 4. Dry-run `SELECT @value AS value` with an INT64 parameter of 1.
